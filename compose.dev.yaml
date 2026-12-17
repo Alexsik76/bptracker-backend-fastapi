@@ -1,33 +1,16 @@
 # Test deployment configuration for Portainer stack (branch dev).
 # Mirrors compose.prod.yaml with distinct container names and host ports.
+# Database bp_tracker_dev (role bp_dev) on the shared server "postgres" (repo lab-postgres), network pg_net.
 
 services:
-  db:
-    image: postgres:18
-    container_name: bptracker-fa-db-dev
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
-    ports:
-      - "${POSTGRES_HOST_PORT:-5438}:5432"
-    volumes:
-      - bp_fa_pgdata:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?POSTGRES_USER is required} -d ${POSTGRES_DB:?POSTGRES_DB is required}"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-
   api:
     image: bptracker-backend-dev-api
     pull_policy: never
     container_name: bptracker-fa-api-dev
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
+    networks:
+      - default
+      - pg_net
     ports:
       - "${APP_HOST_PORT:-8002}:8000"
     environment:
@@ -35,7 +18,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
-      POSTGRES_HOST: ${POSTGRES_HOST:-db}
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
       POSTGRES_PORT: ${POSTGRES_PORT:-5432}
 
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
@@ -73,5 +56,6 @@ services:
       OCR_MODELS_DIR: ${OCR_MODELS_DIR:-/data/ocr_models}
       OCR_TRAINER_TOKEN: ${OCR_TRAINER_TOKEN:-}
 
-volumes:
-  bp_fa_pgdata:
+networks:
+  pg_net:
+    external: true
