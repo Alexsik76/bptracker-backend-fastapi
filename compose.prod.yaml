@@ -1,33 +1,16 @@
 # This file is the production deployment configuration for Portainer stack.
 # The local development setup remains in compose.yaml.
-# Host ports default to 5437 (DB) and 8001 (API) to avoid collision with the legacy C# stack.
+# The database lives on the shared server (stack "postgres", repo lab-postgres), reached over the
+# external Docker network pg_net as host "postgres". Host port 8001 (API).
 
 services:
-  db:
-    image: postgres:18
-    container_name: bptracker-fa-db-prod
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
-      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
-    ports:
-      - "${POSTGRES_HOST_PORT:-5437}:5432"
-    volumes:
-      - bp_fa_pgdata:/var/lib/postgresql       # PG18: mount the parent, not /data — image puts data in a version subdir
-    healthcheck:             # Ensure docker compose up waits for DB readiness, not just process start
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:?POSTGRES_USER is required} -d ${POSTGRES_DB:?POSTGRES_DB is required}"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-
   api:
     build: .
     container_name: bptracker-fa-api
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
+    networks:
+      - default
+      - pg_net
     ports:
       - "${APP_HOST_PORT:-8001}:8000"
     environment:
@@ -36,7 +19,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
-      POSTGRES_HOST: ${POSTGRES_HOST:-db}
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
       POSTGRES_PORT: ${POSTGRES_PORT:-5432}
 
       # Secrets and required fields: no default, fails loudly if missing
@@ -64,5 +47,6 @@ services:
       GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-30}
       ANALYZE_MAX_FILE_BYTES: ${ANALYZE_MAX_FILE_BYTES:-10485760}
 
-volumes:
-  bp_fa_pgdata:
+networks:
+  pg_net:
+    external: true
